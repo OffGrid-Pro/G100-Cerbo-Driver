@@ -87,6 +87,27 @@ class G100_CLS_BASE(device.CustomName, switch_device.SwitchDevice):
         assert self._dbus is not None, "D-Bus not initialized"
         assert self._dbus.dbusconn is not None, "D-Bus not initialized"
 
+        self.reboot = VeDbusItemImport(
+            self._dbus.dbusconn,
+            "com.victronenergy.platform",
+            "/Device/Reboot",
+            eventCallback=self.rebooting,
+        )
+
+        self.firmware_progress = VeDbusItemImport(
+            self._dbus.dbusconn,
+            "com.victronenergy.platform",
+            "/Firmware/Progress",
+            eventCallback=self.system_firmware_progress_changed,
+        )
+
+        self.firmware_state = VeDbusItemImport(
+            self._dbus.dbusconn,
+            "com.victronenergy.platform",
+            "/Firmware/State",
+            eventCallback=self.system_firmware_state_changed,
+        )
+
         self.grid_changed_L1 = VeDbusItemImport(
             self._dbus.dbusconn,
             "com.victronenergy.system",
@@ -122,6 +143,8 @@ class G100_CLS_BASE(device.CustomName, switch_device.SwitchDevice):
             eventCallback=self.system_time_changed,
         ) # Value is in seconds since epoch
 
+        self.driver_init_complete() # yipee
+
         if self.time.exists:
             initial_time = self.time.get_value()
             self.system_time_changed(self.time, "/Device/Time", initial_time)
@@ -129,6 +152,28 @@ class G100_CLS_BASE(device.CustomName, switch_device.SwitchDevice):
     def _on_output_changed(self, path, value):
         """Handle switchable output state changes"""
         return True
+
+    def system_firmware_progress_changed(self, item, path, value):
+        """Handle firmware progress changes"""
+        logging.info("Firmware progress changed: %s", value)
+        if value <= 99:
+            logging.info("Firmware update completed")
+            self.write_modbus(0x3000, [1])  # Write a reboot command to the device
+
+    def system_firmware_state_changed(self, item, path, value):
+        """Handle firmware state changes"""
+        logging.info("Firmware state changed: %s", value)
+        if value == 1003:
+            logging.info("Firmware update completed")
+            self.write_modbus(0x3000, [1])  # Write a reboot command to the device
+        else:
+            logging.info("Firmware state changed to: %s", value)
+
+    def rebooting(self, item, path, value):
+        """Handle device reboot"""
+        logging.info("Device is rebooting")
+        # Send a reboot command to the device if necessary
+        self.write_modbus(0x3000, [1])  # Write a reboot command to the device
 
     def system_grid_changed(self, item, path, value):
         """Write grid power"""
@@ -174,6 +219,11 @@ class G100_CLS_BASE(device.CustomName, switch_device.SwitchDevice):
         except Exception as e:
             log.error("Error writing system time to G100: %s", e)
             self.write_modbus(0x2004, [0, 0])
+
+    def driver_init_complete(self):
+        """Handle driver initialization complete"""
+        logging.info("Driver initialization complete")
+        self.write_modbus(0x0070, [1])
 
     def _update_outputs_from_state(self, state):
         """Update switchable output statuses based on device state"""
