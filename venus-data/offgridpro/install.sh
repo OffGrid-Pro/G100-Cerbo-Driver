@@ -29,6 +29,13 @@ ACTION=="add", ENV{ID_BUS}=="usb", ENV{ID_MODEL}=="USB_Serial", ENV{VE_SERVICE}=
 EOF
 fi
 
+# Add the install script to rc.local to survive firmware updates
+echo "Ensuring install script is added to rc.local..."
+if ! grep -q "/data/offgridpro/install.sh" /data/rc.local; then
+    echo "/data/offgridpro/install.sh" >> /data/rc.local
+    chmod 755 /data/rc.local
+fi
+
 # Remount rootfs as read-only
 echo "Remounting root filesystem as read-only..."
 mount -o remount,ro /
